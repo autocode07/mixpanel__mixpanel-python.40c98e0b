@@ -363,17 +363,6 @@ class Consumer(object):
         if api_key:
             data.update({'api_key': api_key})
         encoded_data = urllib.parse.urlencode(data).encode('utf8')
-        try:
-            request = urllib.request.Request(request_url, encoded_data)
-
-            # Note: We don't send timeout=None here, because the timeout in urllib2 defaults to
-            # an internal socket timeout, not None.
-            if self._request_timeout is not None:
-                response = urllib.request.urlopen(request, timeout=self._request_timeout).read()
-            else:
-                response = urllib.request.urlopen(request).read()
-        except urllib.error.URLError as e:
-            six.raise_from(MixpanelException(e), e)
 
         try:
             response = json.loads(response.decode('utf8'))

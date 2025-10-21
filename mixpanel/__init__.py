@@ -57,9 +57,8 @@ class Mixpanel(object):
     """
 
     def __init__(self, token, consumer=None, serializer=DatetimeSerializer):
-        self._token = token
-        self._consumer = consumer or Consumer()
-        self._serializer = serializer
+        """TODO: Implement this function"""
+        pass
 
     def _now(self):
         return time.time()
@@ -320,7 +319,7 @@ class MixpanelException(Exception):
     pass
 
 
-class Consumer(object):
+class Consumer():
     """
     A consumer that sends an HTTP request directly to the Mixpanel service, one
     per call to :meth:`~.send`.
@@ -331,13 +330,10 @@ class Consumer(object):
     :param int request_timeout: connection timeout in seconds
     """
 
-    def __init__(self, events_url=None, people_url=None, import_url=None, request_timeout=None):
-        self._endpoints = {
-            'events': events_url or 'https://api.mixpanel.com/track',
-            'people': people_url or 'https://api.mixpanel.com/engage',
-            'imports': import_url or 'https://api.mixpanel.com/import',
-        }
-        self._request_timeout = request_timeout
+    def __init__(self, events_url=None, people_url=None, import_url=None,
+        request_timeout=None):
+        """TODO: Implement this function"""
+        pass
 
     def send(self, endpoint, json_message, api_key=None):
         """Immediately record an event or a profile update.
@@ -466,3 +462,9 @@ class BufferedConsumer(object):
                 six.raise_from(mp_e, orig_e)
             buf = buf[self._max_size:]
         self._buffers[endpoint] = buf
+mp_e.message = batch_json
+                mp_e.endpoint = endpoint
+                six.raise_from(mp_e, orig_e)
+            buf = buf[self._max_size:]
+        self._buffers[endpoint] = buf
+ buf

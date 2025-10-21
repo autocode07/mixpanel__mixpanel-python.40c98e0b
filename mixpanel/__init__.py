@@ -249,7 +249,7 @@ class Mixpanel(object):
         return self.people_update({
             '$distinct_id': distinct_id,
             '$unset': properties,
-        }, meta=meta)
+        }, meta=meta or {})
 
     def people_delete(self, distinct_id, meta=None):
         """Permanently delete a people record.

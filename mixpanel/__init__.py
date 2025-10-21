@@ -443,15 +443,6 @@ class BufferedConsumer(object):
         if len(buf) >= self._max_size:
             self._flush_endpoint(endpoint)
 
-    def flush(self):
-        """Immediately send all buffered messages to Mixpanel.
-
-        :raises MixpanelException: if the server is unreachable or any buffered
-            message cannot be processed
-        """
-        for endpoint in self._buffers.keys():
-            self._flush_endpoint(endpoint)
-
     def _flush_endpoint(self, endpoint):
         buf = self._buffers[endpoint]
         while buf:

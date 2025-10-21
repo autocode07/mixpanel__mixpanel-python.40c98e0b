@@ -112,13 +112,6 @@ class Mixpanel(object):
         for `more details
         <https://mixpanel.com/docs/api-documentation/importing-events-older-than-31-days>`__.
         """
-        all_properties = {
-            'token': self._token,
-            'distinct_id': distinct_id,
-            'time': int(timestamp),
-            'mp_lib': 'python',
-            '$lib_version': __version__,
-        }
         if properties:
             all_properties.update(properties)
         event = {

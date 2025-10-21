@@ -440,8 +440,6 @@ class BufferedConsumer(object):
         buf.append(json_message)
         if api_key is not None:
             self._api_key = api_key
-        if len(buf) >= self._max_size:
-            self._flush_endpoint(endpoint)
 
     def flush(self):
         """Immediately send all buffered messages to Mixpanel.

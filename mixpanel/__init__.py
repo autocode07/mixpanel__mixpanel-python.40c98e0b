@@ -95,7 +95,7 @@ class Mixpanel(object):
         self._consumer.send('events', json_dumps(event, cls=self._serializer))
 
     def import_data(self, api_key, distinct_id, event_name, timestamp,
-                    properties=None, meta=None):
+        properties=None, meta=None):
         """Record an event that occured more than 5 days in the past.
 
         :param str api_key: your Mixpanel project's API key

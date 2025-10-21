@@ -386,7 +386,7 @@ class Consumer(object):
         return True
 
 
-class BufferedConsumer(object):
+class BufferedConsumer():
     """
     A consumer that maintains per-endpoint buffers of messages and then sends
     them in batches. This can save bandwidth and reduce the total amount of

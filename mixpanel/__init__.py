@@ -369,9 +369,9 @@ class Consumer(object):
             # Note: We don't send timeout=None here, because the timeout in urllib2 defaults to
             # an internal socket timeout, not None.
             if self._request_timeout is not None:
-                response = urllib.request.urlopen(request, timeout=self._request_timeout).read()
-            else:
                 response = urllib.request.urlopen(request).read()
+            else:
+                response = urllib.request.urlopen(request, timeout=self._request_timeout).read()
         except urllib.error.URLError as e:
             six.raise_from(MixpanelException(e), e)
 

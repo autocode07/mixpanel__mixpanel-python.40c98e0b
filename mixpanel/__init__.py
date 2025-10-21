@@ -56,43 +56,152 @@ class Mixpanel(object):
         The *serializer* parameter.
     """
 
+    def alias(self, alias_id, original, meta=None):
+        """Apply a custom alias to a people record.
+
+        :param str alias_id: the new distinct_id
+        :param str original: the previous distinct_id
+        :param dict meta: overrides Mixpanel special properties
+
+        Immediately creates a one-way mapping between two ``distinct_ids``.
+        Events triggered by the new id will be associated with the existing
+        user's profile and behavior. See our online documentation for `more
+        details
+        <https://mixpanel.com/docs/integration-libraries/using-mixpanel-alias>`__.
+
+        .. note::
+            Calling this method *always* results in a synchronous HTTP request
+            to Mixpanel servers, regardless of any custom consumer.
+        """
+        sync_consumer = Consumer()
+        event = {
+            'event': '$create_alias',
+            'properties': {
+                'distinct_id': original,
+                'alias': alias_id,
+                'token': self._token,
+            },
+        }
+        if meta:
+            event.update(meta)
+        sync_consumer.send('events', json_dumps(event, cls=self._serializer))
+
+    def people_append(self, distinct_id, properties, meta=None):
+        """Append to the list associated with a property.
+
+        :param str distinct_id: the profile to update
+        :param dict properties: properties to append
+
+        Adds items to list-style properties of a people record. Appending to
+        nonexistent properties results in a list with a single element. For
+        example::
+
+            mp.people_append('123', {'Items': 'Super Arm'})
+        """
+        return self.people_update({
+            '$distinct_id': distinct_id,
+            '$append': properties,
+        }, meta=meta or {})
+
+    def people_increment(self, distinct_id, properties, meta=None):
+        """Increment/decrement numerical properties of a people record.
+
+        :param str distinct_id: the profile to update
+        :param dict properties: properties to increment/decrement; values
+            should be numeric
+
+        Adds numerical values to properties of a people record. Nonexistent
+        properties on the record default to zero. Negative values in
+        ``properties`` will decrement the given property.
+        """
+        return self.people_update({
+            '$distinct_id': distinct_id,
+            '$add': properties,
+        }, meta=meta or {})
+
+    def _now(self):
+        return time.time()
+
     def __init__(self, token, consumer=None, serializer=DatetimeSerializer):
         self._token = token
         self._consumer = consumer or Consumer()
         self._serializer = serializer
 
-    def _now(self):
-        return time.time()
+    def people_clear_charges(self, distinct_id, meta=None):
+        """Permanently clear all charges on a people record.
 
-    def track(self, distinct_id, event_name, properties=None, meta=None):
-        """Record an event.
-
-        :param str distinct_id: identifies the user triggering the event
-        :param str event_name: a name describing the event
-        :param dict properties: additional data to record; keys should be
-            strings, and values should be strings, numbers, or booleans
-        :param dict meta: overrides Mixpanel special properties
-
-        ``properties`` should describe the circumstances of the event, or
-        aspects of the source or user associated with it. ``meta`` is used
-        (rarely) to override special values sent in the event object.
+        :param str distinct_id: the profile whose charges will be cleared
         """
-        all_properties = {
-            'token': self._token,
-            'distinct_id': distinct_id,
-            'time': int(self._now()),
-            'mp_lib': 'python',
-            '$lib_version': __version__,
+        return self.people_unset(
+            distinct_id, ["$transactions"], meta=meta or {},
+        )
+
+    def people_set(self, distinct_id, properties, meta=None):
+        """Set properties of a people record.
+
+        :param str distinct_id: the profile to update
+        :param dict properties: properties to set
+        :param dict meta: overrides Mixpanel `special properties`_
+
+        .. _`special properties`: https://mixpanel.com/help/reference/http#people-analytics-updates
+
+        If the profile does not exist, creates a new profile with these properties.
+        """
+        return self.people_update({
+            '$distinct_id': distinct_id,
+            '$set': properties,
+        }, meta=meta or {})
+
+    def people_track_charge(self, distinct_id, amount,
+                            properties=None, meta=None):
+        """Track a charge on a people record.
+
+        :param str distinct_id: the profile with which to associate the charge
+        :param numeric amount: number of dollars charged
+        :param dict properties: extra properties related to the transaction
+
+        Record that you have charged the current user a certain amount of
+        money. Charges recorded with this way will appear in the Mixpanel
+        revenue report.
+        """
+        if properties is None:
+            properties = {}
+        properties.update({'$amount': amount})
+        return self.people_append(
+            distinct_id, {'$transactions': properties or {}}, meta=meta or {}
+        )
+
+    def people_unset(self, distinct_id, properties, meta=None):
+        """Permanently remove properties from a people record.
+
+        :param str distinct_id: the profile to update
+        :param list properties: property names to remove
+        """
+        return self.people_update({
+            '$distinct_id': distinct_id,
+            '$unset': properties,
+        }, meta=meta)
+
+    def people_update(self, message, meta=None):
+        """Send a generic update to Mixpanel people analytics.
+
+        :param dict message: the message to send
+
+        Callers are responsible for formatting the update message as documented
+        in the `Mixpanel HTTP specification`_. This method may be useful if you
+        want to use very new or experimental features of people analytics, but
+        please use the other ``people_*`` methods where possible.
+
+        .. _`Mixpanel HTTP specification`: https://mixpanel.com/help/reference/http
+        """
+        record = {
+            '$token': self._token,
+            '$time': int(self._now() * 1000),
         }
-        if properties:
-            all_properties.update(properties)
-        event = {
-            'event': event_name,
-            'properties': all_properties,
-        }
+        record.update(message)
         if meta:
-            event.update(meta)
-        self._consumer.send('events', json_dumps(event, cls=self._serializer))
+            record.update(meta)
+        self._consumer.send('people', json_dumps(record, cls=self._serializer))
 
     def import_data(self, api_key, distinct_id, event_name, timestamp,
                     properties=None, meta=None):
@@ -129,99 +238,35 @@ class Mixpanel(object):
             event.update(meta)
         self._consumer.send('imports', json_dumps(event, cls=self._serializer), api_key)
 
-    def alias(self, alias_id, original, meta=None):
-        """Apply a custom alias to a people record.
+    def track(self, distinct_id, event_name, properties=None, meta=None):
+        """Record an event.
 
-        :param str alias_id: the new distinct_id
-        :param str original: the previous distinct_id
+        :param str distinct_id: identifies the user triggering the event
+        :param str event_name: a name describing the event
+        :param dict properties: additional data to record; keys should be
+            strings, and values should be strings, numbers, or booleans
         :param dict meta: overrides Mixpanel special properties
 
-        Immediately creates a one-way mapping between two ``distinct_ids``.
-        Events triggered by the new id will be associated with the existing
-        user's profile and behavior. See our online documentation for `more
-        details
-        <https://mixpanel.com/docs/integration-libraries/using-mixpanel-alias>`__.
-
-        .. note::
-            Calling this method *always* results in a synchronous HTTP request
-            to Mixpanel servers, regardless of any custom consumer.
+        ``properties`` should describe the circumstances of the event, or
+        aspects of the source or user associated with it. ``meta`` is used
+        (rarely) to override special values sent in the event object.
         """
-        sync_consumer = Consumer()
+        all_properties = {
+            'token': self._token,
+            'distinct_id': distinct_id,
+            'time': int(self._now()),
+            'mp_lib': 'python',
+            '$lib_version': __version__,
+        }
+        if properties:
+            all_properties.update(properties)
         event = {
-            'event': '$create_alias',
-            'properties': {
-                'distinct_id': original,
-                'alias': alias_id,
-                'token': self._token,
-            },
+            'event': event_name,
+            'properties': all_properties,
         }
         if meta:
             event.update(meta)
-        sync_consumer.send('events', json_dumps(event, cls=self._serializer))
-
-    def people_set(self, distinct_id, properties, meta=None):
-        """Set properties of a people record.
-
-        :param str distinct_id: the profile to update
-        :param dict properties: properties to set
-        :param dict meta: overrides Mixpanel `special properties`_
-
-        .. _`special properties`: https://mixpanel.com/help/reference/http#people-analytics-updates
-
-        If the profile does not exist, creates a new profile with these properties.
-        """
-        return self.people_update({
-            '$distinct_id': distinct_id,
-            '$set': properties,
-        }, meta=meta or {})
-
-    def people_set_once(self, distinct_id, properties, meta=None):
-        """Set properties of a people record if they are not already set.
-
-        :param str distinct_id: the profile to update
-        :param dict properties: properties to set
-
-        Any properties that already exist on the profile will not be
-        overwritten. If the profile does not exist, creates a new profile with
-        these properties.
-        """
-        return self.people_update({
-            '$distinct_id': distinct_id,
-            '$set_once': properties,
-        }, meta=meta or {})
-
-    def people_increment(self, distinct_id, properties, meta=None):
-        """Increment/decrement numerical properties of a people record.
-
-        :param str distinct_id: the profile to update
-        :param dict properties: properties to increment/decrement; values
-            should be numeric
-
-        Adds numerical values to properties of a people record. Nonexistent
-        properties on the record default to zero. Negative values in
-        ``properties`` will decrement the given property.
-        """
-        return self.people_update({
-            '$distinct_id': distinct_id,
-            '$add': properties,
-        }, meta=meta or {})
-
-    def people_append(self, distinct_id, properties, meta=None):
-        """Append to the list associated with a property.
-
-        :param str distinct_id: the profile to update
-        :param dict properties: properties to append
-
-        Adds items to list-style properties of a people record. Appending to
-        nonexistent properties results in a list with a single element. For
-        example::
-
-            mp.people_append('123', {'Items': 'Super Arm'})
-        """
-        return self.people_update({
-            '$distinct_id': distinct_id,
-            '$append': properties,
-        }, meta=meta or {})
+        self._consumer.send('events', json_dumps(event, cls=self._serializer))
 
     def people_union(self, distinct_id, properties, meta=None):
         """Merge the values of a list associated with a property.
@@ -240,16 +285,20 @@ class Mixpanel(object):
             '$union': properties,
         }, meta=meta or {})
 
-    def people_unset(self, distinct_id, properties, meta=None):
-        """Permanently remove properties from a people record.
+    def people_set_once(self, distinct_id, properties, meta=None):
+        """Set properties of a people record if they are not already set.
 
         :param str distinct_id: the profile to update
-        :param list properties: property names to remove
+        :param dict properties: properties to set
+
+        Any properties that already exist on the profile will not be
+        overwritten. If the profile does not exist, creates a new profile with
+        these properties.
         """
         return self.people_update({
             '$distinct_id': distinct_id,
-            '$unset': properties,
-        }, meta=meta)
+            '$set_once': properties,
+        }, meta=meta or {})
 
     def people_delete(self, distinct_id, meta=None):
         """Permanently delete a people record.
@@ -260,55 +309,6 @@ class Mixpanel(object):
             '$distinct_id': distinct_id,
             '$delete': "",
         }, meta=meta or None)
-
-    def people_track_charge(self, distinct_id, amount,
-                            properties=None, meta=None):
-        """Track a charge on a people record.
-
-        :param str distinct_id: the profile with which to associate the charge
-        :param numeric amount: number of dollars charged
-        :param dict properties: extra properties related to the transaction
-
-        Record that you have charged the current user a certain amount of
-        money. Charges recorded with this way will appear in the Mixpanel
-        revenue report.
-        """
-        if properties is None:
-            properties = {}
-        properties.update({'$amount': amount})
-        return self.people_append(
-            distinct_id, {'$transactions': properties or {}}, meta=meta or {}
-        )
-
-    def people_clear_charges(self, distinct_id, meta=None):
-        """Permanently clear all charges on a people record.
-
-        :param str distinct_id: the profile whose charges will be cleared
-        """
-        return self.people_unset(
-            distinct_id, ["$transactions"], meta=meta or {},
-        )
-
-    def people_update(self, message, meta=None):
-        """Send a generic update to Mixpanel people analytics.
-
-        :param dict message: the message to send
-
-        Callers are responsible for formatting the update message as documented
-        in the `Mixpanel HTTP specification`_. This method may be useful if you
-        want to use very new or experimental features of people analytics, but
-        please use the other ``people_*`` methods where possible.
-
-        .. _`Mixpanel HTTP specification`: https://mixpanel.com/help/reference/http
-        """
-        record = {
-            '$token': self._token,
-            '$time': int(self._now() * 1000),
-        }
-        record.update(message)
-        if meta:
-            record.update(meta)
-        self._consumer.send('people', json_dumps(record, cls=self._serializer))
 
 
 class MixpanelException(Exception):

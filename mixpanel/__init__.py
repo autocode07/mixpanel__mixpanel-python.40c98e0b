@@ -190,22 +190,6 @@ class Mixpanel(object):
             '$set_once': properties,
         }, meta=meta or {})
 
-    def people_increment(self, distinct_id, properties, meta=None):
-        """Increment/decrement numerical properties of a people record.
-
-        :param str distinct_id: the profile to update
-        :param dict properties: properties to increment/decrement; values
-            should be numeric
-
-        Adds numerical values to properties of a people record. Nonexistent
-        properties on the record default to zero. Negative values in
-        ``properties`` will decrement the given property.
-        """
-        return self.people_update({
-            '$distinct_id': distinct_id,
-            '$add': properties,
-        }, meta=meta or {})
-
     def people_append(self, distinct_id, properties, meta=None):
         """Append to the list associated with a property.
 
@@ -288,27 +272,6 @@ class Mixpanel(object):
         return self.people_unset(
             distinct_id, ["$transactions"], meta=meta or {},
         )
-
-    def people_update(self, message, meta=None):
-        """Send a generic update to Mixpanel people analytics.
-
-        :param dict message: the message to send
-
-        Callers are responsible for formatting the update message as documented
-        in the `Mixpanel HTTP specification`_. This method may be useful if you
-        want to use very new or experimental features of people analytics, but
-        please use the other ``people_*`` methods where possible.
-
-        .. _`Mixpanel HTTP specification`: https://mixpanel.com/help/reference/http
-        """
-        record = {
-            '$token': self._token,
-            '$time': int(self._now() * 1000),
-        }
-        record.update(message)
-        if meta:
-            record.update(meta)
-        self._consumer.send('people', json_dumps(record, cls=self._serializer))
 
 
 class MixpanelException(Exception):
